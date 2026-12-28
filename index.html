@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>CallPay AI — Pay per call with USDC (Devnet Demo)</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: #0b1020; color: #e8ecf8; display: flex; justify-content: center;
+    padding: 32px 16px;
+  }
+  .card {
+    width: 100%; max-width: 520px; background: #131a33; border: 1px solid #26305c;
+    border-radius: 16px; padding: 28px;
+  }
+  h1 { margin: 0 0 4px; font-size: 26px; }
+  .tagline { color: #9fb0e0; margin: 0 0 6px; }
+  .badge {
+    display: inline-block; background: #3a2b00; color: #ffd75e; border: 1px solid #8a6d00;
+    border-radius: 999px; padding: 2px 10px; font-size: 12px; margin-bottom: 18px;
+  }
+  h2 { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; color: #9fb0e0; margin: 22px 0 10px; }
+  .plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .plan {
+    border: 1px solid #26305c; border-radius: 12px; padding: 14px 8px; text-align: center;
+    cursor: pointer; background: #0e1430; user-select: none;
+  }
+  .plan:hover { border-color: #4a5db0; }
+  .plan.selected { border-color: #6ee7a0; background: #10261c; }
+  .plan .mins { font-size: 22px; font-weight: 700; }
+  .plan .price { color: #9fb0e0; margin-top: 2px; }
+  button {
+    width: 100%; padding: 14px; border: 0; border-radius: 12px; font-size: 16px;
+    font-weight: 600; cursor: pointer; margin-top: 12px;
+  }
+  #connectBtn { background: #4a5db0; color: #fff; }
+  #payBtn { background: #1fbf75; color: #04150b; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .status {
+    margin-top: 18px; background: #0e1430; border: 1px solid #26305c; border-radius: 12px;
+    padding: 14px; font-size: 14px; line-height: 1.55; word-break: break-all; min-height: 52px;
+  }
+  .status a { color: #6ee7a0; }
+  .ok { color: #6ee7a0; } .err { color: #ff8a8a; } .muted { color: #9fb0e0; }
+  .foot { margin-top: 18px; font-size: 12.5px; color: #7d8cc0; line-height: 1.6; }
+  code { background: #0e1430; padding: 1px 5px; border-radius: 5px; }
+</style>
+</head>
+<body>
+<div style="background:#fef3c7;color:#92400e;border:1px solid #f59e0b;padding:10px 14px;border-radius:8px;margin-bottom:16px;font-size:13px;line-height:1.5;">
+  <strong>⚠️ Solana Devnet Demo Only</strong> — Test USDC only. Do NOT send mainnet funds. Unused minutes are refunded on-chain with a Solana Memo attestation.
+</div>
+<div class="card">
+  <h1>CallPay AI</h1>
+  <p class="tagline">AI-translated phone calls, paid per minute in USDC on Solana.</p>
+  <span class="badge">DEVNET DEMO — test tokens only, no real funds</span>
+
+  <h2>1. Connect wallet</h2>
+  <button id="connectBtn">Connect wallet (Phantom / TokenPocket)</button>
+
+  <h2>2. Pick call duration</h2>
+  <div class="plans" id="plans"></div>
+  <p class="muted" style="font-size:13px">$0.30 per minute. Unused minutes are refunded after the call (settlement ships in Week 2).</p>
+
+  <h2>3. Pay</h2>
+  <button id="payBtn" disabled>Pay with USDC (devnet)</button>
+
+  <div class="status" id="status">Connect your wallet (Phantom / TokenPocket, set to <b>Devnet</b>) to begin.</div>
+
+  <p class="foot">
+    Week 1 of the Colosseum Eternal sprint: the Solana payment layer.
+    Payment &rarr; backend verification &rarr; call credit &rarr; (Week 2) AI translation call unlock
+    &rarr; per-minute settlement / refund &rarr; (Week 3) call-record hash on-chain.<br />
+    Need devnet USDC? Get test tokens from the
+    <a href="https://faucet.circle.com/" target="_blank" rel="noopener">Circle faucet</a>
+    (select Solana Devnet) and devnet SOL for fees from
+    <a href="https://faucet.solana.com/" target="_blank" rel="noopener">faucet.solana.com</a>.
+  </p>
+</div>
+
+<!-- Solana web3.js (UMD build, exposes window.solanaWeb3) -->
+<script src="https://unpkg.com/@solana/web3.js@1.98.0/lib/index.iife.min.js"></script>
+<script>
+"use strict";
+/* ============================ CONFIG ============================ */
+// TODO(mainnet): replace every value below before any real-money use.
+const CONFIG = {
+  cluster: "devnet",
+  rpcUrl: "https://api.devnet.solana.com",
+  // Devnet USDC mint (Circle test USDC, 6 decimals)
+  usdcMint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
+  usdcDecimals: 6,
+  // PLACEHOLDER merchant wallet (devnet demo only; its private key was
+  // generated once and discarded, so test tokens sent here are unrecoverable).
+  // Replace with your own wallet address to receive payments.
+  merchantWallet: "86xmrVfFPhVSWCMdAyyamhhNUqymkWtShyTy6dhYuujk",
+  pricePerMinuteUsd: 0.30,
+  plansMinutes: [5, 10, 30],
+  // Optional: CallPay backend that verifies the payment and issues credit.
+  // Leave empty to run the page standalone (payment only, no credit issued).
+  backendUrl: "/callpay", // e.g. "http://localhost:8787"
+};
+/* ================================================================ */
+
+const { Connection, PublicKey, Transaction, TransactionInstruction, SystemProgram } = solanaWeb3;
+const TOKEN_PROGRAM_ID = new PublicKey("TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA");
+const ATA_PROGRAM_ID = new PublicKey("ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL");
+
+const connection = new Connection(CONFIG.rpcUrl, "confirmed");
+const statusEl = document.getElementById("status");
+const connectBtn = document.getElementById("connectBtn");
+const payBtn = document.getElementById("payBtn");
+
+let walletPubkey = null;
+let selectedMinutes = CONFIG.plansMinutes[1]; // default 10 min
+
+function setStatus(html) { statusEl.innerHTML = html; }
+function explorerTxUrl(sig) { return `https://explorer.solana.com/tx/${sig}?cluster=${CONFIG.cluster}`; }
+function short(addr) { return addr.slice(0, 4) + "…" + addr.slice(-4); }
+
+/* ---------- plan picker ---------- */
+const plansEl = document.getElementById("plans");
+for (const mins of CONFIG.plansMinutes) {
+  const div = document.createElement("div");
+  div.className = "plan" + (mins === selectedMinutes ? " selected" : "");
+  div.innerHTML = `<div class="mins">${mins} min</div>
+                   <div class="price">$${(mins * CONFIG.pricePerMinuteUsd).toFixed(2)} USDC</div>`;
+  div.onclick = () => {
+    selectedMinutes = mins;
+    document.querySelectorAll(".plan").forEach(p => p.classList.remove("selected"));
+    div.classList.add("selected");
+    updatePayButton();
+  };
+  plansEl.appendChild(div);
+}
+
+function updatePayButton() {
+  payBtn.disabled = !walletPubkey;
+  payBtn.textContent = walletPubkey
+    ? `Pay $${(selectedMinutes * CONFIG.pricePerMinuteUsd).toFixed(2)} USDC for ${selectedMinutes} min`
+    : "Pay with USDC (devnet)";
+}
+
+/* ---------- wallet (Phantom / TokenPocket) ---------- */
+// Generic Solana provider detection:
+//  - Phantom injects window.phantom.solana (and window.solana)
+//  - TokenPocket injects a Solana provider as window.solana inside its
+//    dApp browser, and may also expose window.tokenpocket.solana
+let walletProvider = null;
+
+function getWalletProvider() {
+  const candidates = [
+    window.phantom?.solana,
+    window.tokenpocket?.solana,
+    window.solana,
+  ];
+  return candidates.find(
+    (p) => p && typeof p.connect === "function" &&
+           (typeof p.signAndSendTransaction === "function" ||
+            typeof p.signTransaction === "function")
+  ) || null;
+}
+
+connectBtn.onclick = async () => {
+  const provider = getWalletProvider();
+  if (!provider) {
+    setStatus(`<span class="err">No Solana wallet found.</span>
+      Open this page inside the TokenPocket dApp browser (Solana network),
+      or install Phantom from <a href="https://phantom.app/" target="_blank" rel="noopener">phantom.app</a>,
+      then set the network to Devnet.`);
+    return;
+  }
+  try {
+    const resp = await provider.connect();
+    const pk = resp?.publicKey ?? provider.publicKey;
+    if (!pk) throw new Error("Wallet did not return a public key.");
+    walletProvider = provider;
+    walletPubkey = typeof pk === "string" ? new PublicKey(pk) : pk;
+    connectBtn.textContent = `Connected: ${short(walletPubkey.toString())}`;
+    connectBtn.disabled = true;
+    setStatus(`<span class="ok">Wallet connected:</span> <code>${walletPubkey.toString()}</code><br>
+      Make sure your wallet (Phantom / TokenPocket) is on <b>Devnet</b>, then pick a duration and pay.`);
+    updatePayButton();
+  } catch (e) {
+    setStatus(`<span class="err">Connection rejected:</span> ${e.message || e}`);
+  }
+};
+
+/* ---------- SPL token helpers (no extra dependency needed) ---------- */
+function associatedTokenAddress(owner, mint) {
+  return PublicKey.findProgramAddressSync(
+    [owner.toBuffer(), TOKEN_PROGRAM_ID.toBuffer(), mint.toBuffer()],
+    ATA_PROGRAM_ID
+  )[0];
+}
+
+// CreateIdempotent instruction for the Associated Token Account program.
+function createAtaIdempotentIx(payer, ata, owner, mint) {
+  return new TransactionInstruction({
+    programId: ATA_PROGRAM_ID,
+    keys: [
+      { pubkey: payer, isSigner: true, isWritable: true },
+      { pubkey: ata, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: false, isWritable: false },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: SystemProgram.programId, isSigner: false, isWritable: false },
+      { pubkey: TOKEN_PROGRAM_ID, isSigner: false, isWritable: false },
+    ],
+    // Uint8Array, not Node's Buffer: mobile / wallet in-app browsers
+    // have no Buffer global, and web3.js accepts Uint8Array here.
+    data: new Uint8Array([1]), // 1 = CreateIdempotent
+  });
+}
+
+// SPL Token TransferChecked instruction (validates mint + decimals on-chain).
+function transferCheckedIx(source, mint, destination, owner, amountBaseUnits, decimals) {
+  // Uint8Array + DataView instead of Buffer (absent in mobile /
+  // wallet in-app browsers); layout is identical: u8 tag, u64 LE
+  // amount at offset 1, u8 decimals at offset 9.
+  const data = new Uint8Array(10);
+  data[0] = 12; // 12 = TransferChecked
+  new DataView(data.buffer).setBigUint64(1, BigInt(amountBaseUnits), true);
+  data[9] = decimals;
+  return new TransactionInstruction({
+    programId: TOKEN_PROGRAM_ID,
+    keys: [
+      { pubkey: source, isSigner: false, isWritable: true },
+      { pubkey: mint, isSigner: false, isWritable: false },
+      { pubkey: destination, isSigner: false, isWritable: true },
+      { pubkey: owner, isSigner: true, isWritable: false },
+    ],
+    data,
+  });
+}
+
+/* ---------- payment ---------- */
+payBtn.onclick = async () => {
+  const provider = walletProvider ?? getWalletProvider();
+  if (!provider || !walletPubkey) return;
+  payBtn.disabled = true;
+  const amountUsd = selectedMinutes * CONFIG.pricePerMinuteUsd;
+  const amountBaseUnits = Math.round(amountUsd * 10 ** CONFIG.usdcDecimals);
+  try {
+    const mint = new PublicKey(CONFIG.usdcMint);
+    const merchant = new PublicKey(CONFIG.merchantWallet);
+    const sourceAta = associatedTokenAddress(walletPubkey, mint);
+    const destAta = associatedTokenAddress(merchant, mint);
+
+    setStatus("Checking your devnet USDC balance…");
+    const bal = await connection.getTokenAccountBalance(sourceAta).catch(() => null);
+    const have = bal ? Number(bal.value.amount) : 0;
+    if (have < amountBaseUnits) {
+      setStatus(`<span class="err">Not enough devnet USDC.</span>
+        You have ${(have / 10 ** CONFIG.usdcDecimals).toFixed(2)} USDC, need ${amountUsd.toFixed(2)}.
+        Get test USDC from <a href="https://faucet.circle.com/" target="_blank" rel="noopener">faucet.circle.com</a>
+        (Solana Devnet) and try again.`);
+      return;
+    }
+
+    const tx = new Transaction();
+    // Ensure the merchant's USDC account exists (no-op if it already does).
+    tx.add(createAtaIdempotentIx(walletPubkey, destAta, merchant, mint));
+    tx.add(transferCheckedIx(sourceAta, mint, destAta, walletPubkey, amountBaseUnits, CONFIG.usdcDecimals));
+    tx.feePayer = walletPubkey;
+    tx.recentBlockhash = (await connection.getLatestBlockhash("confirmed")).blockhash;
+
+    setStatus("Approve the payment in your wallet (Phantom / TokenPocket)…");
+    let signature;
+    if (typeof provider.signAndSendTransaction === "function") {
+      ({ signature } = await provider.signAndSendTransaction(tx));
+    } else {
+      // Fallback for providers that only sign (some TokenPocket builds):
+      // sign locally, then broadcast through our own RPC connection.
+      const signed = await provider.signTransaction(tx);
+      signature = await connection.sendRawTransaction(signed.serialize());
+    }
+    setStatus(`Payment sent. Confirming…<br>
+      <a href="${explorerTxUrl(signature)}" target="_blank" rel="noopener">${signature}</a>`);
+
+    await connection.confirmTransaction(signature, "confirmed");
+    let html = `<span class="ok">Payment confirmed.</span>
+      ${amountUsd.toFixed(2)} USDC for ${selectedMinutes} minutes of call credit.<br>
+      Transaction: <a href="${explorerTxUrl(signature)}" target="_blank" rel="noopener">${short(signature)}</a>`;
+
+    // Hand the signature to the backend, which verifies it on-chain and
+    // issues call credit. (Week 2: credit unlocks the AI translation call.)
+    if (CONFIG.backendUrl) {
+      setStatus(html + "<br>Verifying with CallPay backend…");
+      const r = await fetch(CONFIG.backendUrl + "/api/verify-payment", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ signature, minutes: selectedMinutes }),
+      });
+      const j = await r.json();
+      html += r.ok
+        ? `<br><span class="ok">Credit issued:</span> ${j.creditMinutes} minutes (id <code>${j.creditId}</code>).`
+        : `<br><span class="err">Backend rejected payment:</span> ${j.error || r.status}`;
+    } else {
+      html += `<br><span class="muted">Standalone demo mode: no backend configured,
+        so no call credit was issued. See README to run the verifier.</span>`;
+    }
+    setStatus(html);
+  } catch (e) {
+    setStatus(`<span class="err">Payment failed:</span> ${e.message || e}`);
+  } finally {
+    updatePayButton();
+  }
+};
+</script>
+</body>
+</html>

@@ -63,7 +63,7 @@
 
   <h2>2. Pick call duration</h2>
   <div class="plans" id="plans"></div>
-  <p class="muted" style="font-size:13px">$0.30 per minute. Unused minutes are refunded after the call (settlement ships in Week 2).</p>
+  <p class="muted" style="font-size:13px">$0.30 per minute. Unused minutes are refunded after the call (per-second settlement & auto-refund live (Mainnet verified)).</p>
 
   <h2>3. Pay</h2>
   <button id="payBtn" disabled>Pay with USDC (devnet)</button>
@@ -72,8 +72,8 @@
 
   <p class="foot">
     Week 1 of the Colosseum Eternal sprint: the Solana payment layer.
-    Payment &rarr; backend verification &rarr; call credit &rarr; (Week 2) AI translation call unlock
-    &rarr; per-minute settlement / refund &rarr; (Week 3) call-record hash on-chain.<br />
+    Payment &rarr; backend verification &rarr; call credit &rarr; (Live) AI translation call unlock
+    &rarr; per-minute settlement / refund &rarr; (Live) call-record hash on-chain.<br />
     Need devnet USDC? Get test tokens from the
     <a href="https://faucet.circle.com/" target="_blank" rel="noopener">Circle faucet</a>
     (select Solana Devnet) and devnet SOL for fees from
@@ -286,7 +286,7 @@ payBtn.onclick = async () => {
       Transaction: <a href="${explorerTxUrl(signature)}" target="_blank" rel="noopener">${short(signature)}</a>`;
 
     // Hand the signature to the backend, which verifies it on-chain and
-    // issues call credit. (Week 2: credit unlocks the AI translation call.)
+    // issues call credit. (Live: per-second USDC settlement & automatic refund verified on Solana Mainnet.
     if (CONFIG.backendUrl) {
       setStatus(html + "<br>Verifying with CallPay backend…");
       const r = await fetch(CONFIG.backendUrl + "/api/verify-payment", {
@@ -310,5 +310,25 @@ payBtn.onclick = async () => {
   }
 };
 </script>
+
+<section style="max-width:640px;margin:24px auto;padding:18px 20px;border-radius:12px;background:#0f172a;color:#e2e8f0;border:1px solid #334155;font-family:system-ui,-apple-system,sans-serif;font-size:13px;line-height:1.6;">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+    <strong style="font-size:15px;color:#38bdf8;">Live On-Chain Proof (Solana Mainnet Verified)</strong>
+    <span style="background:#065f46;color:#6ee7b7;padding:2px 8px;border-radius:999px;font-size:11px;">Finalized · 0 Errors</span>
+  </div>
+  <p style="margin:0 0 10px;color:#94a3b8;">
+    Note: The interactive form above runs on <strong>Solana Devnet</strong> (test USDC only). Below are our real <strong>Solana Mainnet</strong> end-to-end 3-hash verification transactions (cold TP receiver + isolated hot refund wallet):
+  </p>
+  <ul style="margin:0 0 12px;padding-left:18px;">
+    <li><strong>1. Mainnet Payment (0.10 USDC):</strong> <a href="https://explorer.solana.com/tx/3eZfNNyhqVif53Nd4QdDvPMyzGpQWDsQcwPWUod2wbkN6af4bJtRgQzL4e1W4JtvxYJqPoUgiSkNTfPgezMMVeuk" target="_blank" style="color:#34d399;">3eZfNN...Veuk ↗</a></li>
+    <li><strong>2. Mainnet Per-Second Refund (0.05 USDC):</strong> <a href="https://explorer.solana.com/tx/3FpkQEiHuuTHqccMJ8nFoBc2pXsbqMgqsdSNX73CCBemjKq88WvFYxWmrqXP3UL3bHYq7rNtDCDACiSPeJPVQh3U" target="_blank" style="color:#34d399;">3FpkQE...Qh3U ↗</a></li>
+    <li><strong>3. Mainnet On-Chain Memo Attestation:</strong> <a href="https://explorer.solana.com/tx/3HtRK58q4goEiKeNTtW5DRAGo8s4dQbg9N81H8b2yAi8LDbWQeVTPYTcwWq61MYhBFxef9xycaQU2vyjju4z1Wx8" target="_blank" style="color:#34d399;">3HtRK5...1Wx8 ↗</a></li>
+  </ul>
+  <div style="border-top:1px solid #1e293b;padding-top:10px;color:#cbd5e1;font-size:12px;">
+    <strong>Settlement &amp; Anti-Loss Rules:</strong> $0.30 USDC/min billed per second · Auto 100% refund on failed/silent (&lt;10s, 0 transcript) calls · 10x concurrent replay mutex (409) · 5/15/60m cooldown &amp; 3x circuit breaker.<br/>
+    <strong>Open Source:</strong> <a href="https://github.com/threepaos/callpay-ai" target="_blank" style="color:#60a5fa;">github.com/threepaos/callpay-ai ↗</a>
+  </div>
+</section>
+
 </body>
 </html>

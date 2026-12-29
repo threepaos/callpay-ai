@@ -9,6 +9,32 @@ const PORT = Number(process.env.PORT || 8787);
 const ROOT_DIR = "/root/callpay";
 const inFlightSettle = new Set();
 
+const RECONCILE_FILE = "/root/callpay/data/reconcile.jsonl";
+const CALLPAY_CLUSTER = process.env.CALLPAY_CLUSTER || "devnet";
+const MAX_SINGLE_PAYMENT_USD = Number(process.env.MAX_SINGLE_PAYMENT_USD || 10);
+
+if (CALLPAY_CLUSTER === "mainnet" && !process.env.MERCHANT_WALLET) {
+  console.error("[FATAL] CALLPAY_CLUSTER=mainnet requires explicit MERCHANT_WALLET env!");
+  process.exit(1);
+}
+
+function appendReconcile(entry) {
+  try {
+    fs.appendFileSync(RECONCILE_FILE, JSON.stringify({ ts: new Date().toISOString(), cluster: CALLPAY_CLUSTER, ...entry }) + "\n", "utf8");
+  } catch {}
+}
+
+async function alertGroup(msg) {
+  try {
+    await fetch("http://127.0.0.1:18790/family/reply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ chat_id: -5403045995, sender: "CallPay告警", text: msg }),
+    });
+  } catch {}
+}
+
+
 function sendJson(res, status, obj) {
   const body = JSON.stringify(obj);
   res.writeHead(status, {
@@ -66,6 +92,8 @@ const server = http.createServer(async (req, res) => {
     try {
       const { signature, minutes } = JSON.parse((await readBody(req)) || "{}");
       const credit = await verifyPaymentAndIssueCredit(signature, Number(minutes));
+      if (credit.paidUsd > MAX_SINGLE_PAYMENT_USD) appendReconcile({ event: "over_limit_warn", creditId: credit.creditId, paidUsd: credit.paidUsd });
+      appendReconcile({ event: "payment_verified", creditId: credit.creditId, paidUsd: credit.paidUsd, signature });
       console.log(`[credit] ${credit.creditId}: ${credit.creditMinutes} min for ${credit.paidUsd} USDC`);
       return sendJson(res, 200, credit);
     } catch (e) {
@@ -95,6 +123,8 @@ const server = http.createServer(async (req, res) => {
         callSummary,
       });
       const updated = updateCredit(credit.signature, { status: "settled", settlement });
+      appendReconcile({ event: "call_settled", creditId: credit.creditId, usedUsd: settlement.usedUsd, refundUsd: settlement.refundUsd, refundTx: settlement.refundTx, memoTx: settlement.memoTx });
+      if (settlement.refundNote || settlement.memoNote) alertGroup(`⚠️ 结算部分异常 (${credit.creditId}): refundNote=${settlement.refundNote || "ok"}, memoNote=${settlement.memoNote || "ok"}`);
       return sendJson(res, 200, updated);
       } finally {
         inFlightSettle.delete(creditId);

@@ -23,7 +23,7 @@ function loadMerchantKeypair() {
   return Keypair.fromSecretKey(Uint8Array.from(raw));
 }
 
-async function withRetry(fn, retries = 3, delayMs = 800) {
+async function withRetry(fn, retries = 2, delayMs = 800) {
   let lastErr;
   for (let i = 0; i < retries; i++) {
     try {
@@ -96,7 +96,10 @@ async function settleAndAttest({
   let memoTx = null;
   let memoNote = null;
 
-  if (refundBaseUnits > 0n && payerWallet) {
+  const MIN_ONCHAIN_REFUND_USD = Number(process.env.MIN_ONCHAIN_REFUND_USD || 0.01);
+  if (refundUsd > 0 && refundUsd < MIN_ONCHAIN_REFUND_USD) {
+    refundNote = `skipped_below_min_threshold(${refundUsd}<${MIN_ONCHAIN_REFUND_USD})`;
+  } else if (refundBaseUnits > 0n && payerWallet) {
     try {
       const payerPubkey = new PublicKey(payerWallet);
       const fromAta = getAssociatedTokenAddressSync(mint, merchant.publicKey);

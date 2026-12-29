@@ -13,6 +13,55 @@ const RECONCILE_FILE = "/root/callpay/data/reconcile.jsonl";
 const CALLPAY_CLUSTER = process.env.CALLPAY_CLUSTER || "devnet";
 const MAX_SINGLE_PAYMENT_USD = Number(process.env.MAX_SINGLE_PAYMENT_USD || 10);
 
+const COOLDOWN_MINUTES = [5, 15, 60];
+const MAX_AUTO_RETRIES = 3;
+
+function computeNextRetry(retryCount) {
+  if (retryCount >= MAX_AUTO_RETRIES) return { status: "manual_review", nextRetryAt: null };
+  const mins = COOLDOWN_MINUTES[Math.min(retryCount - 1, COOLDOWN_MINUTES.length - 1)] || 60;
+  return { status: "settle_pending", nextRetryAt: new Date(Date.now() + mins * 60000).toISOString() };
+}
+
+async function runPendingReconciler() {
+  const nowIso = new Date().toISOString();
+  for (const c of listCredits()) {
+    if (c.status !== "settle_pending") continue;
+    if (c.nextRetryAt && c.nextRetryAt > nowIso) continue;
+    if (inFlightSettle.has(c.creditId)) continue;
+    inFlightSettle.add(c.creditId);
+    try {
+      const prevRetries = Number(c.retryCount || 0);
+      const res = await settleAndAttest({
+        rpcUrl: CONFIG.rpcUrl,
+        usdcMint: CONFIG.usdcMint,
+        usdcDecimals: CONFIG.usdcDecimals,
+        pricePerMinuteUsd: CONFIG.pricePerMinuteUsd,
+        creditId: c.creditId,
+        payerWallet: c.payerWallet,
+        paidUsd: c.paidUsd,
+        usedSeconds: c.settlement?.usedSeconds || 0,
+        reason: c.settlement?.reason || "completed",
+      });
+      const failed = (res.refundNote && !res.refundNote.startsWith("skipped_below_min")) || res.memoNote;
+      if (!failed) {
+        updateCredit(c.signature, { status: "settled", settlement: res, nextRetryAt: null });
+        appendReconcile({ event: "auto_retry_recovered", creditId: c.creditId, memoTx: res.memoTx });
+      } else {
+        const nextCount = prevRetries + 1;
+        const { status, nextRetryAt } = computeNextRetry(nextCount);
+        updateCredit(c.signature, { status, retryCount: nextCount, nextRetryAt, settlement: res });
+        if (status === "manual_review") {
+          alertGroup(`🚨 结算重试满 3 次已熔断转人工 (${c.creditId})，停止自动重试防烧 Gas`);
+        }
+      }
+    } finally {
+      inFlightSettle.delete(c.creditId);
+    }
+  }
+}
+setInterval(() => { runPendingReconciler().catch(() => {}); }, 60000);
+
+
 if (CALLPAY_CLUSTER === "mainnet" && !process.env.MERCHANT_WALLET) {
   console.error("[FATAL] CALLPAY_CLUSTER=mainnet requires explicit MERCHANT_WALLET env!");
   process.exit(1);
@@ -109,6 +158,7 @@ const server = http.createServer(async (req, res) => {
       if (credit.status === "settled") return sendJson(res, 200, credit);
       if (inFlightSettle.has(creditId)) return sendJson(res, 409, { error: "Settlement already in progress (concurrent request blocked)" });
       inFlightSettle.add(creditId);
+      updateCredit(credit.signature, { status: "settling" });
       try {
       const settlement = await settleAndAttest({
         rpcUrl: CONFIG.rpcUrl,
@@ -122,7 +172,8 @@ const server = http.createServer(async (req, res) => {
         reason: reason || "completed",
         callSummary,
       });
-      const updated = updateCredit(credit.signature, { status: "settled", settlement });
+      const finalStatus = (settlement.refundNote && !settlement.refundNote.startsWith("skipped_below_min")) || settlement.memoNote ? "settle_pending" : "settled";
+      const updated = updateCredit(credit.signature, { status: finalStatus, settlement });
       appendReconcile({ event: "call_settled", creditId: credit.creditId, usedUsd: settlement.usedUsd, refundUsd: settlement.refundUsd, refundTx: settlement.refundTx, memoTx: settlement.memoTx });
       if (settlement.refundNote || settlement.memoNote) alertGroup(`⚠️ 结算部分异常 (${credit.creditId}): refundNote=${settlement.refundNote || "ok"}, memoNote=${settlement.memoNote || "ok"}`);
       return sendJson(res, 200, updated);

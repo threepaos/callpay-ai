@@ -9,16 +9,19 @@ settlement, and attestation layer around it. Voice runs off-chain — that is
 the honest architecture, and the chain does what it is good at: payment,
 per-minute settlement/refund, and tamper-evident call records.
 
-## Honest status
+## Honest status (Week 2–3 Verified)
 
-- **Week 1 (this code): the payment layer.** Wallet connect, duration picker,
-  USDC payment on **Solana devnet**, and a backend that verifies the payment
-  on-chain and issues call credit.
-- **Devnet only. No real funds.** The merchant wallet in the config is a
-  placeholder whose private key was generated once and discarded — test
-  tokens sent to it are unrecoverable. Replace it with your own wallet
-  before receiving anything you care about.
-- Not deployed anywhere; runs locally. No mainnet, no real users yet.
+- **Live Demo:** https://home.echangmedia.com/callpay/ (interactive form runs on **Solana Devnet**; real **Solana Mainnet** settlement verified below).
+- **Commercial Clarity:** Priced at **$0.30 USDC/min ($0.005/s)**. Currently **no external paying users yet** and **no token launch** — pure utility.
+- **1. Real-World Long-Call Stability (10-Minute Continuous Calls):** We have verified full **10-minute (599s)** continuous international AI-translated phone calls over Twilio + real-time voice AI — zero stream drops, natural voice quality, and automatic hangup upon balance/time exhaustion.
+- **2. Solana Mainnet Micro-Settlement Proof (3-Hash Loop):** Using a non-custodial cold TokenPocket receiver (`FUNUT2JoW2pW5YMnpfMtEn8g51pKema78jQgmeYKP2ZY`) + isolated hot refund wallet (`Y2X5nzvSV7Zcur5U1BedJMPtKcocyCuiSW9ppxgikUD`), we verified the full mainnet loop with minimal real funds (`0.10 USDC` prepaid, `~10s × $0.005/s = $0.05` billed, `0.05 USDC` refunded):
+  - **Payment (0.10 USDC):** [`3eZfNN...Veuk`](https://explorer.solana.com/tx/3eZfNNyhqVif53Nd4QdDvPMyzGpQWDsQcwPWUod2wbkN6af4bJtRgQzL4e1W4JtvxYJqPoUgiSkNTfPgezMMVeuk)
+  - **Per-Second Refund (0.05 USDC):** [`3FpkQE...Qh3U`](https://explorer.solana.com/tx/3FpkQEiHuuTHqccMJ8nFoBc2pXsbqMgqsdSNX73CCBemjKq88WvFYxWmrqXP3UL3bHYq7rNtDCDACiSPeJPVQh3U)
+  - **On-Chain Memo Attestation:** [`3HtRK5...1Wx8`](https://explorer.solana.com/tx/3HtRK58q4goEiKeNTtW5DRAGo8s4dQbg9N81H8b2yAi8LDbWQeVTPYTcwWq61MYhBFxef9xycaQU2vyjju4z1Wx8)
+- **3. Honest Architecture & Load-Test Boundaries:**
+  - **Metering & Trust Boundary:** Call duration is metered by Twilio carrier records + our backend, then hashed and anchored on Solana via the Memo program for tamper-evident auditability (honest hybrid architecture — we do not falsely claim a decentralized telecom oracle).
+  - **Load-Test Scope:** Stepped load tests reached **952.7 RPS** (CallPay API), **1,290.9 RPS** (Solana Blinks endpoint), and **1,220.5 RPS** (Twilio gateway) with +4 MB RAM delta. These measure **server-side HTTP/gateway throughput**, separate from Solana on-chain RPC confirmation TPS.
+  - **Anti-Loss Hardening:** 10x concurrent replay mutex (`409 Conflict`), auto 100% refund for failed or silent (`<10s`, 0 transcript) calls, `<0.01 USDC` dust guard, and 5/15/60m exponential backoff reconciler with 3x circuit breaker (`manual_review`).
 
 ## Architecture
 

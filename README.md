@@ -22,6 +22,13 @@ per-minute settlement/refund, and tamper-evident call records.
   - **Metering & Trust Boundary:** Call duration is metered by Twilio carrier records + our backend, then hashed and anchored on Solana via the Memo program for tamper-evident auditability (honest hybrid architecture — we do not falsely claim a decentralized telecom oracle).
   - **Load-Test Scope:** Stepped load tests reached **952.7 RPS** (CallPay API), **1,290.9 RPS** (Solana Blinks endpoint), and **1,220.5 RPS** (Twilio gateway) with +4 MB RAM delta. These measure **server-side HTTP/gateway throughput**, separate from Solana on-chain RPC confirmation TPS.
   - **Anti-Loss Hardening:** 10x concurrent replay mutex (`409 Conflict`), auto 100% refund for failed or silent (`<10s`, 0 transcript) calls, `<0.01 USDC` dust guard, and 5/15/60m exponential backoff reconciler with 3x circuit breaker (`manual_review`).
+- **4. Web2 Zero-Wallet & 5-Chain Gasless Onboarding Lab (Testnet Verified):**
+  - Separate isolated entry at https://home.echangmedia.com/callpay/privy/ (does not alter the core wallet flow). Users log in via email/Google with Privy embedded wallets and pay **0 native gas** (strictly separated from the Solana Mainnet 3-hash proof above):
+  - **Solana Devnet (0 SOL, merchant `feePayer` sponsored USDC payment):** [`3qbTWB...H8x2`](https://explorer.solana.com/tx/3qbTWBqP2mJ2hx9TQkoeuh5rUwMqcwZwUntgfTWZ2m2ov2x6PmpsWgRZruLMJP89vy1Rdkk8yJ3hj5jgVEqnH8x2?cluster=devnet)
+  - **Base Sepolia (0 ETH, Privy/Alchemy sponsored):** UserOp `0x3b75574cd328bb58b4e1644187d5333a8e68b9fb9a0cb978c272011d466902f1`
+  - **Arbitrum Sepolia (0 ETH, Privy/Alchemy sponsored):** UserOp `0x931526edb5e0790902e80ee1d8a53f3912b8184a4e0bd459214598c5201503ff`
+  - **Polygon Amoy (0 POL, Privy/Alchemy sponsored):** UserOp `0xe37ea457d824a8f0c3d54a15803feedc165435fd4210299828834c829349c5f7`
+  - **OP Sepolia (0 ETH, Privy/Alchemy sponsored):** UserOp `0x804570f8fa45236408bf72f532b4ca9470171c304233d5d8b77b4dfeb81e53f7`
 
 ## Architecture
 

@@ -328,6 +328,13 @@ payBtn.onclick = async () => {
     <li><strong>Mainnet On-Chain Memo Attestation:</strong> <a href="https://explorer.solana.com/tx/3HtRK58q4goEiKeNTtW5DRAGo8s4dQbg9N81H8b2yAi8LDbWQeVTPYTcwWq61MYhBFxef9xycaQU2vyjju4z1Wx8" target="_blank" style="color:#34d399;">3HtRK5...1Wx8 ↗</a></li>
   </ul>
   <div style="border-top:1px solid #1e293b;padding-top:10px;color:#cbd5e1;font-size:12px;">
+    <div style="background:#1e1b4b;border:1px solid #4338ca;border-radius:8px;padding:10px 12px;margin-bottom:10px;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div>
+        <strong style="color:#a5b4fc;">No Wallet? Try Web2 Email Login + 5-Chain Gasless Lab (Testnet)</strong><br/>
+        <span style="color:#94a3b8;font-size:11.5px;">Privy embedded wallets verified on Solana Devnet + Base / Arbitrum / Polygon / OP Sepolia (0 Gas).</span>
+      </div>
+      <a href="/callpay/privy/" style="background:#6366f1;color:#fff;text-decoration:none;padding:7px 12px;border-radius:8px;font-weight:600;font-size:12px;white-space:nowrap;">Open Gasless Lab ↗</a>
+    </div>
     <strong>Settlement &amp; Honest Architecture:</strong> $0.30 USDC/min ($0.005/s) · Twilio carrier metering + Solana Memo tamper-evident hash (honest hybrid architecture, no fake oracle) · Auto 100% refund on failed/silent (&lt;10s, 0 transcript) calls · 10x replay mutex (409) · 5/15/60m cooldown &amp; 3x circuit breaker.<br/>
     <strong>Load-Test Boundary:</strong> Backend API / Blink / Twilio webhook gateway load-tested at 952–1,290 RPS (server-side HTTP throughput, separate from Solana on-chain RPC TPS).<br/>
     <strong>Open Source:</strong> <a href="https://github.com/threepaos/callpay-ai" target="_blank" style="color:#60a5fa;">github.com/threepaos/callpay-ai ↗</a>
